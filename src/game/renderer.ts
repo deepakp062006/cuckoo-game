@@ -435,3 +435,170 @@ function drawWindingTube(ctx: CanvasRenderingContext2D, engine: GameEngine): voi
 
   ctx.restore();
 }
+
+function drawCuckooWeights(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  for (const w of engine.weights) {
+    drawSingleWeight(ctx, w, engine.time);
+  }
+}
+
+function drawSingleWeight(ctx: CanvasRenderingContext2D, w: CuckooWeight, time: number): void {
+  ctx.save();
+
+  // Motion guide track (only for active weights)
+  if (w.active) {
+    ctx.strokeStyle = w.brakedTimer > 0 ? 'rgba(56, 189, 248, 0.28)' : 'rgba(251, 113, 133, 0.25)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.moveTo(w.startX, w.startY);
+    ctx.lineTo(w.endX, w.endY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Brass ceiling pulley
+    ctx.beginPath();
+    ctx.arc(w.anchorX, w.anchorY, 9, 0, Math.PI * 2);
+    ctx.fillStyle = '#B88438';
+    ctx.fill();
+    ctx.strokeStyle = '#4B2F12';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+
+  // Iron link chain from anchor to weight top
+  ctx.strokeStyle = '#8F8A83';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([5, 3]);
+  ctx.beginPath();
+  ctx.moveTo(w.anchorX, w.anchorY + 6);
+  ctx.lineTo(w.x, w.y - w.height * 0.5);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Pinecone cast-iron weight body
+  ctx.translate(w.x, w.y);
+
+  if (w.active) {
+    const dangerPulse = 0.22 + 0.14 * Math.sin(time * 6 + w.id);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, w.width * 0.85, w.height * 0.65, 0, 0, Math.PI * 2);
+    ctx.fillStyle =
+      w.hitFlash > 0
+        ? 'rgba(251, 113, 133, 0.45)'
+        : w.brakedTimer > 0
+          ? 'rgba(56, 189, 248, 0.18)'
+          : `rgba(251, 113, 133, ${dangerPulse})`;
+    ctx.fill();
+  }
+
+  const bodyGrad = ctx.createLinearGradient(-w.width * 0.5, 0, w.width * 0.5, 0);
+  bodyGrad.addColorStop(0, '#2F2C2A');
+  bodyGrad.addColorStop(0.45, w.hitFlash > 0 ? '#FB7185' : '#57524E');
+  bodyGrad.addColorStop(1, '#1E1C1A');
+
+  ctx.fillStyle = bodyGrad;
+  ctx.strokeStyle = w.active ? '#E11D48' : '#6B5A45';
+  ctx.lineWidth = w.active ? 2 : 1.5;
+
+  ctx.beginPath();
+  ctx.moveTo(0, -w.height * 0.5);
+  ctx.bezierCurveTo(
+    w.width * 0.65,
+    -w.height * 0.35,
+    w.width * 0.58,
+    w.height * 0.25,
+    0,
+    w.height * 0.5
+  );
+  ctx.bezierCurveTo(
+    -w.width * 0.58,
+    w.height * 0.25,
+    -w.width * 0.65,
+    -w.height * 0.35,
+    0,
+    -w.height * 0.5
+  );
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Pinecone scales texture
+  ctx.strokeStyle = 'rgba(255, 210, 150, 0.22)';
+  ctx.lineWidth = 1;
+  for (let row = -12; row <= 12; row += 8) {
+    ctx.beginPath();
+    ctx.arc(0, row, 7, 0.2, Math.PI - 0.2);
+    ctx.stroke();
+  }
+
+  // Brass hanging eye at top
+  ctx.beginPath();
+  ctx.arc(0, -w.height * 0.5 - 2, 4, 0, Math.PI * 2);
+  ctx.fillStyle = '#D6A04A';
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawSwitches(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  for (const sw of engine.switches) {
+    drawSingleSwitch(ctx, sw);
+  }
+}
+
+function drawSingleSwitch(ctx: CanvasRenderingContext2D, sw: MechanicalSwitch): void {
+  ctx.save();
+  ctx.translate(sw.x, sw.y);
+
+  // Outer brass mounting plate
+  ctx.beginPath();
+  ctx.arc(0, 0, sw.radius + 5, 0, Math.PI * 2);
+  ctx.fillStyle = sw.hovered ? '#5C3D21' : '#3B2514';
+  ctx.fill();
+  ctx.strokeStyle = sw.hovered ? '#FDE68A' : '#B88438';
+  ctx.lineWidth = sw.hovered ? 2.5 : 2;
+  ctx.stroke();
+
+  // Cooldown progress arc
+  if (sw.cooldown > 0) {
+    const ratio = sw.cooldown / sw.maxCooldown;
+    ctx.beginPath();
+    ctx.arc(0, 0, sw.radius + 2, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - ratio));
+    ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.arc(0, 0, sw.radius + 2, 0, Math.PI * 2);
+    ctx.strokeStyle = sw.active ? '#34D399' : '#FBBF24';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+
+  // Inner switch lever icon
+  ctx.beginPath();
+  ctx.arc(0, 0, sw.radius - 4, 0, Math.PI * 2);
+  ctx.fillStyle = sw.cooldown > 0 ? '#1F1712' : '#2D1D11';
+  ctx.fill();
+
+  ctx.fillStyle = sw.cooldown > 0 ? '#94A3B8' : sw.active ? '#34D399' : '#FDE68A';
+  ctx.font = '700 10px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const shortTag = sw.kind === 'DYNAMO' ? '+BAT' : sw.kind === 'BRAKE' ? 'BRK' : 'DMP';
+  ctx.fillText(sw.cooldown > 0 ? `${Math.ceil(sw.cooldown)}s` : shortTag, 0, 0);
+
+  // Label plate below switch
+  ctx.fillStyle = 'rgba(20, 12, 7, 0.86)';
+  ctx.fillRect(-52, sw.radius + 9, 104, 18);
+  ctx.strokeStyle = 'rgba(198, 146, 68, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(-52, sw.radius + 9, 104, 18);
+
+  ctx.fillStyle = '#F5E7CE';
+  ctx.font = '600 10px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText(sw.label, 0, sw.radius + 18);
+
+  ctx.restore();
+}
