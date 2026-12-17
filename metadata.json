@@ -1,0 +1,6 @@
+{
+  "name": "Cuckoo Quadrupole",
+  "description": "A 2D clockmaker attic strategy game where you alternate four-pole magnetic fields, manage dual batteries, and guide drifting ions through a winding glass tube past swinging cuckoo weights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
