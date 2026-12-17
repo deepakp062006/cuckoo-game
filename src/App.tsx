@@ -613,6 +613,74 @@ export default function App() {
             </button>
           </div>
 
+          <hr className="border-[#3A2618]" />
+
+          {/* Attic Mechanical Switches (Mouse-Interactive) */}
+          <div>
+            <h2 className="text-sm font-semibold text-[#F6DFB0] mb-2.5">
+              Mechanical Switches
+            </h2>
+            <div className="space-y-2">
+              {hud.switches.map((sw) => {
+                const ready = sw.cooldown <= 0;
+                return (
+                  <button
+                    key={sw.id}
+                    type="button"
+                    disabled={!ready || hud.phase !== 'PLAYING'}
+                    onClick={() => engine.triggerSwitch(sw.id)}
+                    className={`w-full px-3 py-2 rounded-lg border text-left flex items-center justify-between gap-2 transition-colors ${
+                      ready && hud.phase === 'PLAYING'
+                        ? 'bg-[#2A1C13] hover:bg-[#382519] border-[#5D3F26] cursor-pointer'
+                        : 'bg-[#19100B] border-[#382518] opacity-70 cursor-not-allowed'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#F5ECD9] truncate">
+                        {sw.label}
+                      </div>
+                      <div className="text-[11px] text-[#BCA684] truncate">{sw.shortDesc}</div>
+                    </div>
+                    <span
+                      className={`text-xs font-mono-tabular font-semibold shrink-0 ${
+                        sw.active
+                          ? 'text-emerald-400'
+                          : ready
+                            ? 'text-amber-300'
+                            : 'text-[#9B876B]'
+                      }`}
+                    >
+                      {sw.active
+                        ? 'Active'
+                        : ready
+                          ? 'Ready'
+                          : `${Math.ceil(sw.cooldown)}s`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <hr className="border-[#3A2618]" />
+
+          {/* Concise Controls & Level Brief */}
+          <div className="text-xs text-[#CBB695] space-y-2">
+            <h2 className="text-sm font-semibold text-[#F6DFB0]">Controls & Briefing</h2>
+            <p className="leading-relaxed text-[#BCA684]">{levelConfig.description}</p>
+            <div className="grid grid-cols-2 gap-y-1.5 gap-x-2 pt-1 font-mono-tabular text-[11px]">
+              <span className="text-[#F5ECD9]">Arrows / WASD</span>
+              <span className="text-[#A99272]">Move Node</span>
+              <span className="text-[#F5ECD9]">Spacebar</span>
+              <span className="text-[#A99272]">Alternate H / V</span>
+              <span className="text-[#F5ECD9]">Shift + Move</span>
+              <span className="text-[#A99272]">High-Speed Dash</span>
+              <span className="text-[#F5ECD9]">1 / 2 / 3 / Click</span>
+              <span className="text-[#A99272]">Select / Switch</span>
+              <span className="text-[#F5ECD9]">R / P</span>
+              <span className="text-[#A99272]">Restart / Pause</span>
+            </div>
+          </div>
         </aside>
       </main>
     </div>
