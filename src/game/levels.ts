@@ -3,6 +3,76 @@ import { LevelConfig, TubeSample, Vec2 } from './types';
 export const CANVAS_W = 960;
 export const CANVAS_H = 560;
 
+export const LEVELS: Record<1 | 2, LevelConfig> = {
+  1: {
+    id: 1,
+    name: "The Apprentice's Bench",
+    subtitle: 'Level 1 · Two-Node Calibration',
+    description:
+      'Guide 8 drifting ions through the S-bend glass conduit. Position the two linked quadrupole nodes near curves and press Space to alternate Horizontal and Vertical magnetic focusing.',
+    tubeRadius: 36,
+    controlPoints: [
+      { x: 110, y: 155 },
+      { x: 245, y: 150 },
+      { x: 375, y: 175 },
+      { x: 445, y: 295 },
+      { x: 530, y: 410 },
+      { x: 690, y: 420 },
+      { x: 835, y: 345 },
+    ],
+    nodeStarts: [
+      { x: 355, y: 205 },
+      { x: 565, y: 385 },
+    ],
+    tetherMaxDist: 380,
+    ionTargetCount: 8,
+    maxLostIons: 3,
+    spawnInterval: 2.8,
+    ionBaseSpeed: 88,
+    ionTypes: ['amber', 'cobalt'],
+    weights: [
+      // Dormant attic side weights in Level 1 (no active unsynchronized obstacles)
+      {
+        label: 'Parked Weight',
+        anchorX: 70,
+        anchorY: 42,
+        startX: 70,
+        startY: 315,
+        endX: 70,
+        endY: 315,
+        frequency: 0,
+        phase: 0,
+        active: false,
+      },
+    ],
+    switches: [
+      {
+        id: 'dynamo-1',
+        label: 'Dynamo Crank',
+        shortDesc: '+28% Battery Charge',
+        kind: 'DYNAMO',
+        x: 165,
+        y: 455,
+        maxCooldown: 6,
+        maxActiveDuration: 0.4,
+      },
+      {
+        id: 'damper-1',
+        label: 'Harmonic Damper',
+        shortDesc: 'Calms Ion Drift (5s)',
+        kind: 'DAMPER',
+        x: 785,
+        y: 148,
+        maxCooldown: 8,
+        maxActiveDuration: 5,
+      },
+    ],
+    tutorialHint:
+      'Tip: Use Arrow keys to position a node over a curve, press Space to alternate H/V focus, and Shift to dash.',
+  },
+
+};
+
 function catmullRom(p0: Vec2, p1: Vec2, p2: Vec2, p3: Vec2, t: number): Vec2 {
   const t2 = t * t;
   const t3 = t2 * t;
