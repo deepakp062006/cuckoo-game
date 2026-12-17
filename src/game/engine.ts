@@ -1,0 +1,232 @@
+import { audioEngine } from './audio';
+import { buildTubeSamples, CANVAS_H, CANVAS_W, LEVELS } from './levels';
+import {
+  CuckooWeight,
+  FieldMode,
+  FloatingCallout,
+  GamePhase,
+  HudSnapshot,
+  Ion,
+  IonKind,
+  LevelConfig,
+  LoseReason,
+  MechanicalSwitch,
+  Particle,
+  QuadrupoleNode,
+  TubeSample,
+} from './types';
+
+const BEST_SCORE_KEY = 'cuckoo_quadrupole_best_score_v1';
+
+const ION_SPECS: Record<
+  IonKind,
+  { color: string; glow: string; speedMul: number; oscFreq: number; oscAmp: number }
+> = {
+  amber: {
+    color: '#FBBF24',
+    glow: 'rgba(251, 191, 36, 0.55)',
+    speedMul: 1.0,
+    oscFreq: 2.3,
+    oscAmp: 22,
+  },
+  cobalt: {
+    color: '#38BDF8',
+    glow: 'rgba(56, 189, 248, 0.58)',
+    speedMul: 1.14,
+    oscFreq: 3.1,
+    oscAmp: 28,
+  },
+  crimson: {
+    color: '#FB7185',
+    glow: 'rgba(251, 113, 133, 0.58)',
+    speedMul: 1.24,
+    oscFreq: 2.8,
+    oscAmp: 34,
+  },
+};
+
+export interface InputState {
+  up: boolean;
+  down: boolean;
+  left: boolean;
+  right: boolean;
+  shift: boolean;
+}
+
+export class GameEngine {
+  public phase: GamePhase = 'TITLE_MENU';
+  public levelId: 1 | 2 = 1;
+  public config: LevelConfig = LEVELS[1];
+  public tubeSamples: TubeSample[] = [];
+  public totalTubeLength = 1;
+
+  public nodes: QuadrupoleNode[] = [];
+  public selectedNodeIndex = 0;
+
+  public ions: Ion[] = [];
+  public weights: CuckooWeight[] = [];
+  public switches: MechanicalSwitch[] = [];
+  public particles: Particle[] = [];
+  public callouts: FloatingCallout[] = [];
+
+  public score = 0;
+  public bestScore = 0;
+  public ionsGuided = 0;
+  public ionsLost = 0;
+  public combo = 0;
+  public battery1 = 100;
+  public battery2 = 100;
+  public isDashing = false;
+  public dashBlockedTimer = 0;
+  public dashBlockedMessage: string | null = null;
+  public loseReason: LoseReason = null;
+  public statusBanner = '';
+
+  public time = 0;
+  public spawnTimer = 0;
+  public tickAccumulator = 0;
+  public screenShake = 0;
+  public ionSeq = 1;
+  public zeroEnergyTimer = 0;
+  public pointerX = -999;
+  public pointerY = -999;
+
+  public input: InputState = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    shift: false,
+  };
+
+  private onHudChange?: (snapshot: HudSnapshot) => void;
+  private hudEmitAccum = 0;
+
+  constructor(onHudChange?: (snapshot: HudSnapshot) => void) {
+    this.onHudChange = onHudChange;
+    if (typeof window !== 'undefined') {
+      const saved = Number(window.localStorage.getItem(BEST_SCORE_KEY) || '0');
+      if (!Number.isNaN(saved)) this.bestScore = saved;
+    }
+    this.loadLevel(1, 'TITLE_MENU');
+  }
+
+  public setHudListener(listener?: (snapshot: HudSnapshot) => void): void {
+    this.onHudChange = listener;
+  }
+
+  public loadLevel(levelId: 1 | 2, targetPhase: GamePhase = 'PLAYING'): void {
+    this.levelId = levelId;
+    this.config = LEVELS[levelId];
+    this.tubeSamples = buildTubeSamples(this.config.controlPoints);
+    this.totalTubeLength =
+      this.tubeSamples[this.tubeSamples.length - 1]?.s || 1;
+
+    this.nodes = this.config.nodeStarts.map((pt, idx) => ({
+      id: idx + 1,
+      label: `Node ${idx + 1}`,
+      x: pt.x,
+      y: pt.y,
+      vx: 0,
+      vy: 0,
+      radius: 26,
+      fieldRadius: levelId === 1 ? 132 : 122,
+      fieldMode: idx % 2 === 0 ? 'HORIZONTAL' : 'VERTICAL',
+      fieldPulse: 0,
+      hitFlash: 0,
+      dashing: false,
+    }));
+
+    this.selectedNodeIndex = 0;
+    this.ions = [];
+    this.particles = [];
+    this.callouts = [];
+
+    this.weights = this.config.weights.map((w, idx) => ({
+      id: idx + 1,
+      label: w.label,
+      anchorX: w.anchorX,
+      anchorY: w.anchorY,
+      startX: w.startX,
+      startY: w.startY,
+      endX: w.endX,
+      endY: w.endY,
+      x: w.startX,
+      y: w.startY,
+      prevX: w.startX,
+      prevY: w.startY,
+      width: 24,
+      height: 44,
+      frequency: w.frequency,
+      phase: w.phase,
+      active: w.active,
+      brakedTimer: 0,
+      hitFlash: 0,
+    }));
+
+    this.switches = this.config.switches.map((sw) => ({
+      id: sw.id,
+      label: sw.label,
+      shortDesc: sw.shortDesc,
+      kind: sw.kind,
+      x: sw.x,
+      y: sw.y,
+      radius: 22,
+      active: false,
+      cooldown: 0,
+      maxCooldown: sw.maxCooldown,
+      activeTimer: 0,
+      maxActiveDuration: sw.maxActiveDuration,
+      hovered: false,
+    }));
+
+    this.score = 0;
+    this.ionsGuided = 0;
+    this.ionsLost = 0;
+    this.combo = 0;
+    this.battery1 = 100;
+    this.battery2 = 100;
+    this.isDashing = false;
+    this.dashBlockedTimer = 0;
+    this.dashBlockedMessage = null;
+    this.loseReason = null;
+    this.statusBanner = this.config.tutorialHint;
+    this.spawnTimer = 0.6;
+    this.zeroEnergyTimer = 0;
+    this.screenShake = 0;
+    this.phase = targetPhase;
+
+    if (targetPhase === 'PLAYING') {
+      this.spawnIon();
+    }
+
+    this.emitHud(true);
+  }
+
+  public startGame(levelId?: 1 | 2): void {
+    audioEngine.unlock();
+    this.loadLevel(levelId ?? this.levelId, 'PLAYING');
+  }
+
+  public restartLevel(): void {
+    audioEngine.unlock();
+    this.loadLevel(this.levelId, 'PLAYING');
+  }
+
+  public togglePause(): void {
+    if (this.phase === 'PLAYING') {
+      this.phase = 'PAUSED';
+      this.statusBanner = 'Clockwork paused. Press P or Resume to continue.';
+      this.emitHud(true);
+    } else if (this.phase === 'PAUSED') {
+      this.phase = 'PLAYING';
+      this.statusBanner = this.config.tutorialHint;
+      this.emitHud(true);
+    }
+  }
+
+  public toggleMute(): void {
+    audioEngine.setMuted(!audioEngine.isMuted());
+    this.emitHud(true);
+  }
+}
