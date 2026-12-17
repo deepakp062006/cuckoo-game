@@ -290,4 +290,70 @@ export class GameEngine {
     this.spawnBurst(node.x, node.y, modeColor, 10, 85);
     this.emitHud(true);
   }
+
+  public triggerSwitch(switchId: string): boolean {
+    if (this.phase !== 'PLAYING') return false;
+    audioEngine.unlock();
+    const sw = this.switches.find((s) => s.id === switchId);
+    if (!sw || sw.cooldown > 0) return false;
+
+    sw.cooldown = sw.maxCooldown;
+    sw.active = true;
+    sw.activeTimer = sw.maxActiveDuration;
+    audioEngine.playSwitchClick();
+    this.spawnBurst(sw.x, sw.y, '#FBBF24', 14, 105);
+
+    if (sw.kind === 'DYNAMO') {
+      const gain = this.levelId === 1 ? 28 : 32;
+      this.rechargeBatteries(gain);
+      this.addCallout(sw.x, sw.y - 30, `+${gain}% Battery`, '#34D399');
+      this.statusBanner = 'Dynamo Crank wound: dual batteries recharged!';
+    } else if (sw.kind === 'DAMPER') {
+      this.addCallout(sw.x, sw.y - 30, 'Drift Damped!', '#38BDF8');
+      this.statusBanner = 'Harmonic Damper engaged: ion oscillation calmed for 5s.';
+    } else if (sw.kind === 'BRAKE') {
+      for (const w of this.weights) {
+        if (w.active) w.brakedTimer = sw.maxActiveDuration;
+      }
+      this.addCallout(sw.x, sw.y - 30, 'Weights Braked!', '#F59E0B');
+      this.statusBanner = 'Ratchet Brake engaged: cuckoo weights slowed for 4.5s.';
+    }
+
+    this.emitHud(true);
+    return true;
+  }
+
+  public handleCanvasClick(canvasX: number, canvasY: number): void {
+    audioEngine.unlock();
+    if (this.phase !== 'PLAYING') return;
+
+    // 1. Check mechanical switches first
+    for (const sw of this.switches) {
+      if (Math.hypot(canvasX - sw.x, canvasY - sw.y) <= sw.radius + 10) {
+        this.triggerSwitch(sw.id);
+        return;
+      }
+    }
+
+    // 2. Check quadrupole nodes: clicking selected node alternates its field; clicking another node selects it
+    for (let i = 0; i < this.nodes.length; i++) {
+      const node = this.nodes[i];
+      if (Math.hypot(canvasX - node.x, canvasY - node.y) <= node.radius + 14) {
+        if (i === this.selectedNodeIndex) {
+          this.alternateField(i);
+        } else {
+          this.selectNode(i);
+        }
+        return;
+      }
+    }
+  }
+
+  public handlePointerMove(canvasX: number, canvasY: number): void {
+    this.pointerX = canvasX;
+    this.pointerY = canvasY;
+    for (const sw of this.switches) {
+      sw.hovered = Math.hypot(canvasX - sw.x, canvasY - sw.y) <= sw.radius + 10;
+    }
+  }
 }
