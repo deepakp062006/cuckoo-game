@@ -1,0 +1,290 @@
+import { GameEngine } from './engine';
+import { CANVAS_H, CANVAS_W } from './levels';
+import { CuckooWeight, MechanicalSwitch, QuadrupoleNode } from './types';
+
+function drawGear(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  teeth: number,
+  angle: number,
+  fill: string,
+  stroke: string
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+
+  ctx.beginPath();
+  const step = (Math.PI * 2) / teeth;
+  for (let i = 0; i < teeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.22;
+    const a2 = a0 + step * 0.5;
+    const a3 = a0 + step * 0.72;
+    ctx.lineTo(Math.cos(a0) * innerR, Math.sin(a0) * innerR);
+    ctx.lineTo(Math.cos(a1) * outerR, Math.sin(a1) * outerR);
+    ctx.lineTo(Math.cos(a2) * outerR, Math.sin(a2) * outerR);
+    ctx.lineTo(Math.cos(a3) * innerR, Math.sin(a3) * innerR);
+  }
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+
+  // Inner hub & spokes
+  ctx.beginPath();
+  ctx.arc(0, 0, innerR * 0.62, 0, Math.PI * 2);
+  ctx.strokeStyle = stroke;
+  ctx.stroke();
+
+  for (let s = 0; s < 4; s++) {
+    const sa = (s * Math.PI) / 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(sa) * innerR * 0.62, Math.sin(sa) * innerR * 0.62);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+
+  ctx.beginPath();
+  ctx.arc(0, 0, innerR * 0.2, 0, Math.PI * 2);
+  ctx.fillStyle = '#2A1B12';
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawClockmakerAttic(ctx: CanvasRenderingContext2D, time: number, levelId: 1 | 2): void {
+  // 1. Warm carved walnut / mahogany wall gradient
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+  bgGrad.addColorStop(0, '#1B110B');
+  bgGrad.addColorStop(0.5, '#261810');
+  bgGrad.addColorStop(1, '#180F09');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Vertical carved wood plank seams & subtle grain
+  for (let x = 0; x < CANVAS_W; x += 64) {
+    ctx.fillStyle = x % 128 === 0 ? 'rgba(0,0,0,0.12)' : 'rgba(255,215,160,0.02)';
+    ctx.fillRect(x, 0, 64, CANVAS_H);
+    ctx.strokeStyle = 'rgba(10, 5, 2, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, CANVAS_H);
+    ctx.stroke();
+  }
+
+  // Carved horizontal dado rail & floor bench
+  ctx.fillStyle = '#332014';
+  ctx.fillRect(0, CANVAS_H - 34, CANVAS_W, 34);
+  ctx.strokeStyle = '#5B3A23';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, CANVAS_H - 34);
+  ctx.lineTo(CANVAS_W, CANVAS_H - 34);
+  ctx.stroke();
+
+  // Attic gable sloped timber beams (top left & top right)
+  ctx.fillStyle = '#2B1A10';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(240, 0);
+  ctx.lineTo(0, 128);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(CANVAS_W, 0);
+  ctx.lineTo(CANVAS_W - 240, 0);
+  ctx.lineTo(CANVAS_W, 128);
+  ctx.closePath();
+  ctx.fill();
+
+  // Main ceiling crossbeam
+  ctx.fillStyle = '#382214';
+  ctx.fillRect(0, 0, CANVAS_W, 30);
+  ctx.strokeStyle = '#6A4428';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 30);
+  ctx.lineTo(CANVAS_W, 30);
+  ctx.stroke();
+
+  // Brass rivets along ceiling beam
+  for (let rx = 32; rx < CANVAS_W; rx += 96) {
+    ctx.beginPath();
+    ctx.arc(rx, 15, 3.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#C69244';
+    ctx.fill();
+  }
+
+  // Arched Dormer Attic Window (subtle soft amber skylight beam)
+  ctx.save();
+  const winX = 480;
+  const winY = 66;
+  ctx.beginPath();
+  ctx.arc(winX, winY + 26, 36, Math.PI, 0);
+  ctx.lineTo(winX + 36, winY + 86);
+  ctx.lineTo(winX - 36, winY + 86);
+  ctx.closePath();
+  const winGrad = ctx.createRadialGradient(winX, winY + 40, 6, winX, winY + 50, 65);
+  winGrad.addColorStop(0, 'rgba(255, 224, 158, 0.22)');
+  winGrad.addColorStop(1, 'rgba(72, 48, 28, 0.25)');
+  ctx.fillStyle = winGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#5E3D26';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Window mullions
+  ctx.strokeStyle = '#4B301D';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(winX, winY - 10);
+  ctx.lineTo(winX, winY + 86);
+  ctx.moveTo(winX - 36, winY + 34);
+  ctx.lineTo(winX + 36, winY + 34);
+  ctx.stroke();
+
+  // Subtle volumetric light shaft
+  const shaftGrad = ctx.createLinearGradient(winX, winY + 20, winX + 90, CANVAS_H - 60);
+  shaftGrad.addColorStop(0, 'rgba(253, 224, 148, 0.075)');
+  shaftGrad.addColorStop(1, 'rgba(253, 224, 148, 0)');
+  ctx.fillStyle = shaftGrad;
+  ctx.beginPath();
+  ctx.moveTo(winX - 32, winY + 86);
+  ctx.lineTo(winX + 32, winY + 86);
+  ctx.lineTo(winX + 210, CANVAS_H - 34);
+  ctx.lineTo(winX - 110, CANVAS_H - 34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Background Meshing Clockwork Gears (recessed brass silhouettes)
+  drawGear(ctx, 132, 295, 54, 46, 14, time * 0.28, 'rgba(138, 92, 38, 0.22)', 'rgba(196, 145, 72, 0.32)');
+  drawGear(ctx, 212, 342, 38, 31, 10, -time * 0.39 + 0.3, 'rgba(120, 74, 34, 0.22)', 'rgba(182, 128, 62, 0.30)');
+  drawGear(
+    ctx,
+    842,
+    levelId === 1 ? 225 : 350,
+    52,
+    44,
+    14,
+    -time * 0.25,
+    'rgba(138, 92, 38, 0.22)',
+    'rgba(196, 145, 72, 0.32)'
+  );
+  drawGear(
+    ctx,
+    776,
+    levelId === 1 ? 268 : 302,
+    30,
+    24,
+    9,
+    time * 0.39 + 0.2,
+    'rgba(120, 74, 34, 0.22)',
+    'rgba(182, 128, 62, 0.30)'
+  );
+
+  // Antique Carved Cuckoo Clock on upper-right wall (or left-center in Level 2)
+  const clockX = levelId === 1 ? 660 : 665;
+  const clockY = 74;
+  drawAntiqueCuckooClock(ctx, clockX, clockY, time);
+
+  // Floating attic dust motes
+  ctx.fillStyle = 'rgba(255, 226, 165, 0.22)';
+  for (let m = 0; m < 14; m++) {
+    const mx = ((m * 173 + time * 9) % (CANVAS_W - 80)) + 40;
+    const my = ((m * 97 + Math.sin(time * 0.6 + m) * 24) % (CANVAS_H - 120)) + 60;
+    ctx.beginPath();
+    ctx.arc(mx, my, 1.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawAntiqueCuckooClock(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  time: number
+): void {
+  ctx.save();
+  // Swinging brass pendulum beneath clock
+  const swing = Math.sin(time * 2.2) * 0.22;
+  ctx.save();
+  ctx.translate(cx, cy + 48);
+  ctx.rotate(swing);
+  ctx.strokeStyle = '#9C7134';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, 78);
+  ctx.stroke();
+
+  const bobGrad = ctx.createRadialGradient(-3, 78, 2, 0, 80, 12);
+  bobGrad.addColorStop(0, '#FDE68A');
+  bobGrad.addColorStop(0.6, '#C98A32');
+  bobGrad.addColorStop(1, '#784A14');
+  ctx.fillStyle = bobGrad;
+  ctx.beginPath();
+  ctx.arc(0, 80, 11, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#4A2B0D';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  // Carved wooden chalet case
+  ctx.fillStyle = '#3E2414';
+  ctx.strokeStyle = '#73472A';
+  ctx.lineWidth = 2;
+  ctx.fillRect(cx - 28, cy - 10, 56, 62);
+  ctx.strokeRect(cx - 28, cy - 10, 56, 62);
+
+  // Peaked chalet roof
+  ctx.beginPath();
+  ctx.moveTo(cx - 38, cy - 6);
+  ctx.lineTo(cx, cy - 36);
+  ctx.lineTo(cx + 38, cy - 6);
+  ctx.closePath();
+  ctx.fillStyle = '#4F2D18';
+  ctx.fill();
+  ctx.strokeStyle = '#9D673A';
+  ctx.stroke();
+
+  // Cuckoo bird loft door
+  ctx.fillStyle = '#1D1008';
+  ctx.fillRect(cx - 7, cy - 20, 14, 12);
+  ctx.strokeStyle = '#B8833D';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(cx - 7, cy - 20, 14, 12);
+
+  // Clock dial
+  ctx.beginPath();
+  ctx.arc(cx, cy + 20, 18, 0, Math.PI * 2);
+  ctx.fillStyle = '#F5E7CE';
+  ctx.fill();
+  ctx.strokeStyle = '#B68036';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+
+  // Hands
+  ctx.strokeStyle = '#2A180C';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy + 20);
+  ctx.lineTo(cx + Math.cos(time * 0.15) * 10, cy + 20 + Math.sin(time * 0.15) * 10);
+  ctx.moveTo(cx, cy + 20);
+  ctx.lineTo(cx + Math.cos(time * 1.1) * 13, cy + 20 + Math.sin(time * 1.1) * 13);
+  ctx.stroke();
+
+  ctx.restore();
+}
