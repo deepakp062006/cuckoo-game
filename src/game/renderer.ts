@@ -602,3 +602,316 @@ function drawSingleSwitch(ctx: CanvasRenderingContext2D, sw: MechanicalSwitch): 
 
   ctx.restore();
 }
+
+function drawQuadrupoleMachine(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  const nodes = engine.nodes;
+  if (nodes.length === 0) return;
+
+  // 1. Articulated brass & copper linkage rods between connected nodes
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const a = nodes[i];
+    const b = nodes[i + 1];
+    ctx.save();
+
+    // Outer brass conduit casing
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.lineWidth = 12;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.strokeStyle = '#9C6D2B';
+    ctx.lineWidth = 7;
+    ctx.stroke();
+
+    // Flowing magnetic pulse line inside linkage
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.setLineDash([8, 10]);
+    ctx.lineDashOffset = -engine.time * 42;
+    ctx.strokeStyle = '#FDE68A';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.restore();
+  }
+
+  // 2. Draw magnetic field projections first, then node hardware on top
+  nodes.forEach((node, idx) => {
+    drawNodeField(ctx, node, idx === engine.selectedNodeIndex, engine.time);
+  });
+
+  nodes.forEach((node, idx) => {
+    drawNodeHardware(ctx, node, idx === engine.selectedNodeIndex, engine.time);
+  });
+}
+
+function drawNodeField(
+  ctx: CanvasRenderingContext2D,
+  node: QuadrupoleNode,
+  isSelected: boolean,
+  time: number
+): void {
+  ctx.save();
+  ctx.translate(node.x, node.y);
+
+  const isH = node.fieldMode === 'HORIZONTAL';
+  const primary = isH ? '56, 189, 248' : '52, 211, 153'; // Sky blue vs Emerald
+  const r = node.fieldRadius + node.fieldPulse * 14;
+
+  // Radial quadrupole field envelope
+  const grad = ctx.createRadialGradient(0, 0, 12, 0, 0, r);
+  grad.addColorStop(0, `rgba(${primary}, ${0.24 + node.fieldPulse * 0.2})`);
+  grad.addColorStop(0.65, `rgba(${primary}, 0.1)`);
+  grad.addColorStop(1, `rgba(${primary}, 0)`);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Outer boundary ring
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.setLineDash([6, 6]);
+  ctx.lineDashOffset = (isH ? 1 : -1) * time * 18;
+  ctx.strokeStyle = `rgba(${primary}, ${isSelected ? 0.68 : 0.36})`;
+  ctx.lineWidth = isSelected ? 2 : 1.3;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Hyperbolic 4-pole magnetic field lines (visualizing squeeze direction clearly)
+  ctx.strokeStyle = `rgba(${primary}, ${0.35 + node.fieldPulse * 0.3})`;
+  ctx.lineWidth = 1.6;
+  const curveSpan = r * 0.72;
+  for (let q = 0; q < 4; q++) {
+    ctx.save();
+    ctx.rotate((q * Math.PI) / 2 + Math.PI / 4);
+    ctx.beginPath();
+    ctx.moveTo(18, -curveSpan * 0.62);
+    ctx.quadraticCurveTo(14, 0, curveSpan * 0.62, -18);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Directional squeeze arrows showing H-Focus (left/right inward) vs V-Focus (top/bottom inward)
+  ctx.strokeStyle = `rgba(${primary}, 0.85)`;
+  ctx.lineWidth = 2.2;
+  const arrowDist = r * 0.64;
+  if (isH) {
+    // Horizontal inward arrows (>  <)
+    [-1, 1].forEach((dir) => {
+      const ax = dir * arrowDist;
+      ctx.beginPath();
+      ctx.moveTo(ax + dir * 10, -6);
+      ctx.lineTo(ax, 0);
+      ctx.lineTo(ax + dir * 10, 6);
+      ctx.stroke();
+    });
+  } else {
+    // Vertical inward arrows (v  ^)
+    [-1, 1].forEach((dir) => {
+      const ay = dir * arrowDist;
+      ctx.beginPath();
+      ctx.moveTo(-6, ay + dir * 10);
+      ctx.lineTo(0, ay);
+      ctx.lineTo(6, ay + dir * 10);
+      ctx.stroke();
+    });
+  }
+
+  ctx.restore();
+}
+
+function drawNodeHardware(
+  ctx: CanvasRenderingContext2D,
+  node: QuadrupoleNode,
+  isSelected: boolean,
+  time: number
+): void {
+  ctx.save();
+  ctx.translate(node.x, node.y);
+
+  const isH = node.fieldMode === 'HORIZONTAL';
+  const modeColor = isH ? '#38BDF8' : '#34D399';
+
+  // Active selection halo
+  if (isSelected) {
+    const selPulse = 1 + 0.06 * Math.sin(time * 5);
+    ctx.beginPath();
+    ctx.arc(0, 0, (node.radius + 9) * selPulse, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FBBF24';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  }
+
+  // 4 Magnetic Poles (N - S - N - S) in cross formation
+  for (let p = 0; p < 4; p++) {
+    const ang = (p * Math.PI) / 2;
+    const isNorth = p % 2 === 0;
+    ctx.save();
+    ctx.rotate(ang);
+
+    // Pole copper/steel block
+    ctx.fillStyle = isNorth ? '#B94A3E' : '#2C5E8A';
+    ctx.strokeStyle = '#EAB364';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-7, -node.radius - 4, 14, 14);
+    ctx.strokeRect(-7, -node.radius - 4, 14, 14);
+
+    // Active polarity glow tip
+    ctx.beginPath();
+    ctx.arc(0, -node.radius + 6, 3, 0, Math.PI * 2);
+    ctx.fillStyle = modeColor;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // Brass quadrupole chassis ring
+  const ringGrad = ctx.createRadialGradient(-5, -5, 3, 0, 0, node.radius);
+  ringGrad.addColorStop(0, '#F5D08A');
+  ringGrad.addColorStop(0.55, '#B57B2C');
+  ringGrad.addColorStop(1, '#583710');
+  ctx.beginPath();
+  ctx.arc(0, 0, node.radius - 3, 0, Math.PI * 2);
+  ctx.fillStyle = node.hitFlash > 0 ? '#FB7185' : ringGrad;
+  ctx.fill();
+  ctx.strokeStyle = '#2A180B';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Inner dark rotor dial
+  ctx.beginPath();
+  ctx.arc(0, 0, node.radius - 10, 0, Math.PI * 2);
+  ctx.fillStyle = '#18110C';
+  ctx.fill();
+  ctx.strokeStyle = modeColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Center mode & node ID label (H1 / V2)
+  ctx.fillStyle = modeColor;
+  ctx.font = '700 11px "JetBrains Mono", monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${isH ? 'H' : 'V'}${node.id}`, 0, 0.5);
+
+  ctx.restore();
+}
+
+function drawIons(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  for (const ion of engine.ions) {
+    // Trail ribbon
+    if (ion.trail.length > 1) {
+      ctx.save();
+      for (let i = 1; i < ion.trail.length; i++) {
+        const alpha = (i / ion.trail.length) * 0.48;
+        ctx.strokeStyle = ion.color;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = (i / ion.trail.length) * ion.radius * 1.15;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(ion.trail[i - 1].x, ion.trail[i - 1].y);
+        ctx.lineTo(ion.trail[i].x, ion.trail[i].y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(ion.x, ion.y);
+
+    // Outer plasma glow
+    const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, ion.radius * 2.4);
+    glow.addColorStop(0, ion.glowColor);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, ion.radius * 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stability warning ring if below 65%
+    if (ion.stability < 68) {
+      ctx.beginPath();
+      ctx.arc(0, 0, ion.radius + 4, 0, Math.PI * 2 * (ion.stability / 100));
+      ctx.strokeStyle = ion.stability < 38 ? '#FB7185' : '#FBBF24';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    // Ion core sphere
+    ctx.beginPath();
+    ctx.arc(0, 0, ion.radius, 0, Math.PI * 2);
+    ctx.fillStyle = ion.color;
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Inner white spark
+    ctx.beginPath();
+    ctx.arc(-2.2, -2.2, 2.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+
+    ctx.restore();
+  }
+}
+
+function drawParticlesAndCallouts(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  for (const p of engine.particles) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  for (const c of engine.callouts) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (c.life / c.maxLife) * 1.4);
+    ctx.font = '700 12px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(15, 10, 6, 0.85)';
+    ctx.fillText(c.text, c.x + 1, c.y + 1);
+    ctx.fillStyle = c.color;
+    ctx.fillText(c.text, c.x, c.y);
+    ctx.restore();
+  }
+}
+
+export function renderGameCanvas(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  ctx.save();
+
+  if (engine.screenShake > 0.2) {
+    const sx = (Math.random() - 0.5) * engine.screenShake;
+    const sy = (Math.random() - 0.5) * engine.screenShake;
+    ctx.translate(sx, sy);
+  }
+
+  drawClockmakerAttic(ctx, engine.time, engine.levelId);
+  drawWindingTube(ctx, engine);
+  drawSwitches(ctx, engine);
+  drawCuckooWeights(ctx, engine);
+  drawQuadrupoleMachine(ctx, engine);
+  drawIons(ctx, engine);
+  drawParticlesAndCallouts(ctx, engine);
+
+  // Subtle red attic rim warning when total battery < 30%
+  if (engine.phase === 'PLAYING' && engine.battery1 + engine.battery2 < 35) {
+    const warnAlpha = 0.12 + 0.08 * Math.sin(engine.time * 8);
+    ctx.strokeStyle = `rgba(251, 113, 133, ${warnAlpha})`;
+    ctx.lineWidth = 10;
+    ctx.strokeRect(5, 5, CANVAS_W - 10, CANVAS_H - 10);
+  }
+
+  ctx.restore();
+}
