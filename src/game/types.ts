@@ -80,3 +80,113 @@ export interface CuckooWeight {
   brakedTimer: number;
   hitFlash: number;
 }
+
+export interface MechanicalSwitch {
+  id: string;
+  label: string;
+  shortDesc: string;
+  kind: 'DYNAMO' | 'DAMPER' | 'BRAKE';
+  x: number;
+  y: number;
+  radius: number;
+  active: boolean;
+  cooldown: number;
+  maxCooldown: number;
+  activeTimer: number;
+  maxActiveDuration: number;
+  hovered: boolean;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+}
+
+export interface FloatingCallout {
+  x: number;
+  y: number;
+  vy: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface LevelConfig {
+  id: 1 | 2;
+  name: string;
+  subtitle: string;
+  description: string;
+  tubeRadius: number;
+  controlPoints: Vec2[];
+  nodeStarts: Vec2[];
+  tetherMaxDist: number;
+  ionTargetCount: number;
+  maxLostIons: number;
+  spawnInterval: number;
+  ionBaseSpeed: number;
+  ionTypes: IonKind[];
+  weights: Array<{
+    label: string;
+    anchorX: number;
+    anchorY: number;
+    startX: number;
+    startY: number;
+    endX: number;
+    endY: number;
+    frequency: number;
+    phase: number;
+    active: boolean;
+  }>;
+  switches: Array<{
+    id: string;
+    label: string;
+    shortDesc: string;
+    kind: 'DYNAMO' | 'DAMPER' | 'BRAKE';
+    x: number;
+    y: number;
+    maxCooldown: number;
+    maxActiveDuration: number;
+  }>;
+  tutorialHint: string;
+}
+
+export interface HudSnapshot {
+  phase: GamePhase;
+  levelId: 1 | 2;
+  levelName: string;
+  levelSubtitle: string;
+  score: number;
+  bestScore: number;
+  ionsGuided: number;
+  ionTarget: number;
+  ionsLost: number;
+  maxLostIons: number;
+  activeIonsCount: number;
+  battery1: number;
+  battery2: number;
+  isDashing: boolean;
+  dashBlockedMessage: string | null;
+  selectedNodeIndex: number;
+  nodesCount: number;
+  activeFieldMode: FieldMode;
+  loseReason: LoseReason;
+  statusBanner: string;
+  switches: Array<{
+    id: string;
+    label: string;
+    shortDesc: string;
+    kind: 'DYNAMO' | 'DAMPER' | 'BRAKE';
+    active: boolean;
+    cooldown: number;
+    maxCooldown: number;
+  }>;
+  muted: boolean;
+  combo: number;
+}
