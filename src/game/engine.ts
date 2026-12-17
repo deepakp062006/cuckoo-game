@@ -598,4 +598,49 @@ export class GameEngine {
       this.battery1 += add1;
     }
   }
+
+  private updateWeights(dt: number): void {
+    for (const w of this.weights) {
+      w.prevX = w.x;
+      w.prevY = w.y;
+      if (w.hitFlash > 0) w.hitFlash = Math.max(0, w.hitFlash - dt * 3);
+
+      if (!w.active) continue;
+
+      let speedFactor = 1;
+      if (w.brakedTimer > 0) {
+        w.brakedTimer = Math.max(0, w.brakedTimer - dt);
+        speedFactor = 0.12;
+      }
+
+      w.phase += w.frequency * speedFactor * dt;
+      const t = 0.5 + 0.5 * Math.sin(w.phase);
+      w.x = w.startX + (w.endX - w.startX) * t;
+      w.y = w.startY + (w.endY - w.startY) * t;
+
+      // Collision: Cuckoo Weight <-> Quadrupole Nodes
+      for (const node of this.nodes) {
+        const halfW = w.width * 0.5 + node.radius * 0.85;
+        const halfH = w.height * 0.5 + node.radius * 0.85;
+        const dx = node.x - w.x;
+        const dy = node.y - w.y;
+        if (Math.abs(dx) < halfW && Math.abs(dy) < halfH && node.hitFlash <= 0.15) {
+          node.hitFlash = 1;
+          w.hitFlash = 1;
+          this.screenShake = 8;
+
+          const pushX = dx === 0 ? 1 : Math.sign(dx);
+          const pushY = dy === 0 ? 0.5 : Math.sign(dy);
+          node.x += pushX * 30;
+          node.y += pushY * 18;
+
+          this.drainBatteries(26);
+          audioEngine.playWeightClank();
+          this.spawnBurst(w.x, w.y, '#FB7185', 16, 130);
+          this.addCallout(node.x, node.y - 36, 'WEIGHT SHOCK -26%', '#FB7185');
+          this.statusBanner = `${w.label} struck ${node.label}! Battery surged -26%.`;
+        }
+      }
+    }
+  }
 }
