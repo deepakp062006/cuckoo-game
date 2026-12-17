@@ -505,6 +505,115 @@ export default function App() {
           </div>
         </section>
 
+        {/* Side Control & Instrumentation Panel */}
+        <aside className="w-full lg:w-[330px] shrink-0 bg-[#20150E] border border-[#47301E] rounded-xl p-4 sm:p-5 flex flex-col gap-5">
+          {/* Dual-Battery Gauges */}
+          <div>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-semibold text-[#F6DFB0] flex items-center gap-2">
+                <BatteryCharging className="w-4 h-4 text-[#D99126]" />
+                <span>Dual-Battery Reserve</span>
+              </h2>
+              <span
+                className={`text-xs font-mono-tabular font-semibold ${
+                  lowEnergy
+                    ? 'text-rose-400'
+                    : hud.isDashing
+                      ? 'text-amber-300'
+                      : 'text-emerald-400'
+                }`}
+              >
+                {lowEnergy ? 'Low Power' : hud.isDashing ? 'Dashing' : 'Charging'}
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-[#D4BF9D]">Battery 1 · Primary Coil</span>
+                  <span className="font-mono-tabular font-semibold text-[#F5ECD9]">
+                    {hud.battery1}%
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-[#130C08] border border-[#3E2A1A] overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-100 ${
+                      hud.battery1 < 25 ? 'bg-rose-500' : 'bg-amber-400'
+                    }`}
+                    style={{ width: `${hud.battery1}%` }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-xs mb-1">
+                  <span className="text-[#D4BF9D]">Battery 2 · Auxiliary Cell</span>
+                  <span className="font-mono-tabular font-semibold text-[#F5ECD9]">
+                    {hud.battery2}%
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-[#130C08] border border-[#3E2A1A] overflow-hidden">
+                  <div
+                    className={`h-full transition-all duration-100 ${
+                      hud.battery2 < 25 ? 'bg-rose-500' : 'bg-sky-400'
+                    }`}
+                    style={{ width: `${hud.battery2}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <hr className="border-[#3A2618]" />
+
+          {/* Quadrupole Node & Field Controls */}
+          <div>
+            <div className="flex items-center justify-between mb-2.5">
+              <h2 className="text-sm font-semibold text-[#F6DFB0]">Quadrupole Rig</h2>
+              <span className="text-xs text-[#C6B08E] font-mono-tabular">
+                Node {hud.selectedNodeIndex + 1} of {hud.nodesCount}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 mb-3">
+              {Array.from({ length: hud.nodesCount }).map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => engine.selectNode(idx)}
+                  className={`py-2 px-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+                    hud.selectedNodeIndex === idx
+                      ? 'bg-[#D99126] text-[#18100A] border-[#F6C46A]'
+                      : 'bg-[#2A1C13] text-[#DFCBA8] border-[#4B321F] hover:bg-[#382519]'
+                  }`}
+                >
+                  Node {idx + 1}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => engine.alternateField()}
+              className="w-full py-2.5 px-4 rounded-lg bg-[#2A1C13] hover:bg-[#382519] border border-[#5D3F26] text-sm font-semibold text-[#FCE9C3] flex items-center justify-between transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <Zap
+                  className={`w-4 h-4 ${
+                    hud.activeFieldMode === 'HORIZONTAL' ? 'text-sky-400' : 'text-emerald-400'
+                  }`}
+                />
+                <span>
+                  {hud.activeFieldMode === 'HORIZONTAL'
+                    ? 'Horizontal Focus'
+                    : 'Vertical Focus'}
+                </span>
+              </span>
+              <span className="text-xs font-mono-tabular text-[#C6B08E]">Space</span>
+            </button>
+          </div>
+
+        </aside>
       </main>
     </div>
   );
