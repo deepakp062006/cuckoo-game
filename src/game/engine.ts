@@ -356,4 +356,246 @@ export class GameEngine {
       sw.hovered = Math.hypot(canvasX - sw.x, canvasY - sw.y) <= sw.radius + 10;
     }
   }
+
+  public step(dtRaw: number): void {
+    const dt = Math.min(0.05, Math.max(0.001, dtRaw));
+    this.time += dt;
+
+    if (this.phase !== 'PLAYING') {
+      return;
+    }
+
+    // Clock escapement tick every 0.85s
+    this.tickAccumulator += dt;
+    if (this.tickAccumulator >= 0.85) {
+      this.tickAccumulator -= 0.85;
+      audioEngine.playClockTick();
+    }
+
+    if (this.screenShake > 0) {
+      this.screenShake = Math.max(0, this.screenShake - dt * 28);
+    }
+
+    if (this.dashBlockedTimer > 0) {
+      this.dashBlockedTimer = Math.max(0, this.dashBlockedTimer - dt);
+      if (this.dashBlockedTimer === 0) {
+        this.dashBlockedMessage = null;
+      }
+    }
+
+    // Update switches
+    for (const sw of this.switches) {
+      if (sw.cooldown > 0) sw.cooldown = Math.max(0, sw.cooldown - dt);
+      if (sw.activeTimer > 0) {
+        sw.activeTimer = Math.max(0, sw.activeTimer - dt);
+        if (sw.activeTimer === 0) sw.active = false;
+      }
+    }
+
+    this.updateNodes(dt);
+    this.updateWeights(dt);
+    this.updateBattery(dt);
+    this.updateIons(dt);
+    this.updateParticlesAndCallouts(dt);
+
+    // Spawn ions
+    this.spawnTimer -= dt;
+    const remainingNeeded = this.config.ionTargetCount - this.ionsGuided;
+    if (this.spawnTimer <= 0 && this.ions.length < Math.min(4, remainingNeeded + 1)) {
+      this.spawnIon();
+      this.spawnTimer = this.config.spawnInterval;
+    }
+
+    // Win / Lose checks
+    if (this.ionsGuided >= this.config.ionTargetCount) {
+      this.phase = 'VICTORY';
+      const energyBonus = Math.round((this.battery1 + this.battery2) * 3);
+      this.score += energyBonus;
+      this.saveBestScore();
+      this.statusBanner = `Level Complete! Energy reserve bonus +${energyBonus} pts.`;
+      audioEngine.playVictoryCuckoo();
+      this.emitHud(true);
+      return;
+    }
+
+    if (this.ionsLost >= this.config.maxLostIons) {
+      this.triggerGameOver('IONS_LOST', 'Too many ions shattered against the winding tube.');
+      return;
+    }
+
+    if (this.battery1 <= 0.2 && this.battery2 <= 0.2) {
+      this.zeroEnergyTimer += dt;
+      if (this.zeroEnergyTimer >= 0.45) {
+        this.triggerGameOver('ENERGY_DEPLETED', 'Both batteries completely depleted—magnetic containment collapsed.');
+        return;
+      }
+    } else {
+      this.zeroEnergyTimer = 0;
+    }
+
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.08) {
+      this.hudEmitAccum = 0;
+      this.emitHud(false);
+    }
+  }
+
+  private triggerGameOver(reason: LoseReason, message: string): void {
+    this.phase = 'GAME_OVER';
+    this.loseReason = reason;
+    this.statusBanner = message;
+    audioEngine.playGameOver();
+    this.emitHud(true);
+  }
+
+  private updateNodes(dt: number): void {
+    const activeNode = this.nodes[this.selectedNodeIndex];
+    if (!activeNode) return;
+
+    let moveX = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
+    let moveY = (this.input.down ? 1 : 0) - (this.input.up ? 1 : 0);
+    const hasMoveInput = moveX !== 0 || moveY !== 0;
+
+    if (hasMoveInput) {
+      const len = Math.hypot(moveX, moveY) || 1;
+      moveX /= len;
+      moveY /= len;
+    }
+
+    const totalEnergy = this.battery1 + this.battery2;
+    const wantsDash = this.input.shift && hasMoveInput;
+
+    if (wantsDash) {
+      // Prevent dash when insufficient energy (< 8% total)
+      if (totalEnergy < 8) {
+        if (this.isDashing || this.dashBlockedTimer <= 0) {
+          this.dashBlockedMessage = 'Insufficient energy to dash!';
+          this.dashBlockedTimer = 1.1;
+          this.addCallout(activeNode.x, activeNode.y - 38, 'LOW BATTERY!', '#FB7185');
+          audioEngine.playLowBatteryWarning();
+        }
+        this.isDashing = false;
+      } else {
+        if (!this.isDashing) {
+          audioEngine.playDash();
+        }
+        this.isDashing = true;
+      }
+    } else {
+      this.isDashing = false;
+    }
+
+    const baseSpeed = this.levelId === 1 ? 235 : 265;
+    const dashMul = this.isDashing ? 2.15 : 1.0;
+
+    if (hasMoveInput) {
+      activeNode.vx = moveX * baseSpeed * dashMul;
+      activeNode.vy = moveY * baseSpeed * dashMul;
+    } else {
+      activeNode.vx *= Math.pow(0.001, dt);
+      activeNode.vy *= Math.pow(0.001, dt);
+    }
+
+    activeNode.dashing = this.isDashing;
+    activeNode.x += activeNode.vx * dt;
+    activeNode.y += activeNode.vy * dt;
+
+    if (this.isDashing && Math.random() < 0.65) {
+      this.particles.push({
+        x: activeNode.x - moveX * 14 + (Math.random() - 0.5) * 10,
+        y: activeNode.y - moveY * 14 + (Math.random() - 0.5) * 10,
+        vx: -moveX * 55 + (Math.random() - 0.5) * 30,
+        vy: -moveY * 55 + (Math.random() - 0.5) * 30,
+        life: 0.28,
+        maxLife: 0.28,
+        size: 3.5,
+        color: '#FBBF24',
+      });
+    }
+
+    // Clamp nodes inside attic arena & decay visual timers
+    for (const node of this.nodes) {
+      node.x = Math.max(48, Math.min(CANVAS_W - 48, node.x));
+      node.y = Math.max(54, Math.min(CANVAS_H - 44, node.y));
+      if (node !== activeNode) {
+        node.dashing = false;
+        node.vx *= Math.pow(0.002, dt);
+        node.vy *= Math.pow(0.002, dt);
+      }
+      if (node.fieldPulse > 0) node.fieldPulse = Math.max(0, node.fieldPulse - dt * 2.4);
+      if (node.hitFlash > 0) node.hitFlash = Math.max(0, node.hitFlash - dt * 3.0);
+    }
+
+    // Linked tether constraint: pulling one node pulls connected neighbors when stretched beyond tetherMaxDist
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < this.nodes.length - 1; i++) {
+        const a = this.nodes[i];
+        const b = this.nodes[i + 1];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        if (dist > this.config.tetherMaxDist) {
+          const excess = dist - this.config.tetherMaxDist;
+          const nx = dx / dist;
+          const ny = dy / dist;
+          if (i === this.selectedNodeIndex) {
+            b.x -= nx * excess;
+            b.y -= ny * excess;
+          } else if (i + 1 === this.selectedNodeIndex) {
+            a.x += nx * excess;
+            a.y += ny * excess;
+          } else {
+            a.x += nx * excess * 0.5;
+            a.y += ny * excess * 0.5;
+            b.x -= nx * excess * 0.5;
+            b.y -= ny * excess * 0.5;
+          }
+        }
+      }
+    }
+  }
+
+  private updateBattery(dt: number): void {
+    if (this.isDashing) {
+      // Drain active battery during high-speed dash
+      const drainRate = this.levelId === 1 ? 30 : 35; // % per second
+      this.drainBatteries(drainRate * dt);
+    } else {
+      // Passive clockwork dynamo recharge (slower in Level 2 so energy management matters)
+      const isMoving =
+        this.input.up || this.input.down || this.input.left || this.input.right;
+      const rechargeRate = this.levelId === 1 ? (isMoving ? 6.5 : 10.5) : isMoving ? 4.5 : 7.5;
+      this.rechargeBatteries(rechargeRate * dt);
+    }
+
+    if (this.battery1 + this.battery2 < 35) {
+      audioEngine.playLowBatteryWarning();
+    }
+  }
+
+  private drainBatteries(amount: number): void {
+    let rem = amount;
+    if (this.battery1 > 0) {
+      const take1 = Math.min(this.battery1, rem);
+      this.battery1 -= take1;
+      rem -= take1;
+    }
+    if (rem > 0 && this.battery2 > 0) {
+      const take2 = Math.min(this.battery2, rem);
+      this.battery2 -= take2;
+    }
+  }
+
+  private rechargeBatteries(amount: number): void {
+    let rem = amount;
+    if (this.battery2 < 100) {
+      const add2 = Math.min(100 - this.battery2, rem);
+      this.battery2 += add2;
+      rem -= add2;
+    }
+    if (rem > 0 && this.battery1 < 100) {
+      const add1 = Math.min(100 - this.battery1, rem);
+      this.battery1 += add1;
+    }
+  }
 }
