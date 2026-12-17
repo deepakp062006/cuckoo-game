@@ -643,4 +643,339 @@ export class GameEngine {
       }
     }
   }
+
+  private spawnIon(): void {
+    const start = this.tubeSamples[0];
+    if (!start) return;
+    const kinds = this.config.ionTypes;
+    const kind = kinds[(this.ionSeq - 1) % kinds.length];
+    const spec = ION_SPECS[kind];
+
+    const ion: Ion = {
+      id: this.ionSeq++,
+      kind,
+      x: start.x + start.nx * (Math.random() - 0.5) * 14,
+      y: start.y + start.ny * (Math.random() - 0.5) * 14,
+      vx: start.tx * this.config.ionBaseSpeed * spec.speedMul,
+      vy: start.ty * this.config.ionBaseSpeed * spec.speedMul,
+      radius: 9,
+      color: spec.color,
+      glowColor: spec.glow,
+      stability: 100,
+      age: 0,
+      oscPhase: Math.random() * Math.PI * 2,
+      oscFreq: spec.oscFreq,
+      oscAmp: spec.oscAmp,
+      speedMul: spec.speedMul,
+      progress: 0,
+      trail: [],
+      focusedBoostTimer: 0,
+      lastFieldModeSeen: null,
+      wallCooldown: 0,
+    };
+
+    this.ions.push(ion);
+  }
+
+  private closestTubeSample(x: number, y: number): {
+    sample: TubeSample;
+    index: number;
+    dist: number;
+    signedOffset: number;
+  } {
+    let bestIdx = 0;
+    let bestDistSq = Infinity;
+    for (let i = 0; i < this.tubeSamples.length; i++) {
+      const s = this.tubeSamples[i];
+      const dx = x - s.x;
+      const dy = y - s.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestDistSq) {
+        bestDistSq = d2;
+        bestIdx = i;
+      }
+    }
+    const sample = this.tubeSamples[bestIdx];
+    const dx = x - sample.x;
+    const dy = y - sample.y;
+    const signedOffset = dx * sample.nx + dy * sample.ny;
+    return {
+      sample,
+      index: bestIdx,
+      dist: Math.sqrt(bestDistSq),
+      signedOffset,
+    };
+  }
+
+  private updateIons(dt: number): void {
+    const damperActive = this.switches.some((s) => s.kind === 'DAMPER' && s.active);
+    const tubeR = this.config.tubeRadius;
+    const targetSample = this.tubeSamples[this.tubeSamples.length - 1];
+
+    for (let i = this.ions.length - 1; i >= 0; i--) {
+      const ion = this.ions[i];
+      ion.age += dt;
+      if (ion.focusedBoostTimer > 0) ion.focusedBoostTimer = Math.max(0, ion.focusedBoostTimer - dt);
+      if (ion.wallCooldown > 0) ion.wallCooldown = Math.max(0, ion.wallCooldown - dt);
+
+      const nearest = this.closestTubeSample(ion.x, ion.y);
+      const { sample, signedOffset } = nearest;
+      ion.progress = sample.s / this.totalTubeLength;
+
+      // Base tube stream forward drive
+      const damperMul = damperActive ? 0.78 : 1.0;
+      const targetSpeed = this.config.ionBaseSpeed * ion.speedMul * damperMul;
+      const desiredVx = sample.tx * targetSpeed;
+      const desiredVy = sample.ty * targetSpeed;
+
+      // Mild fluid alignment along tube flow, leaving enough inertia so curves push ions outward
+      const flowFollow = this.levelId === 1 ? 1.55 : 1.25;
+      ion.vx += (desiredVx - ion.vx) * flowFollow * dt;
+      ion.vy += (desiredVy - ion.vy) * flowFollow * dt;
+
+      // Natural sinusoidal ion drift perpendicular to tube (requires quadrupole focusing to tame!)
+      const oscScale = damperActive ? 0.42 : 1.0;
+      const driftForce =
+        Math.sin(ion.age * ion.oscFreq + ion.oscPhase) * ion.oscAmp * oscScale;
+      ion.vx += sample.nx * driftForce * dt * 2.1;
+      ion.vy += sample.ny * driftForce * dt * 2.1;
+
+      // Apply Quadrupole 4-Pole Magnetic Fields from nearby nodes
+      for (const node of this.nodes) {
+        const dx = ion.x - node.x;
+        const dy = ion.y - node.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= node.fieldRadius) {
+          const strength = 1 - dist / node.fieldRadius;
+          const focusGain = (ion.focusedBoostTimer > 0 ? 1.45 : 1.0) * (0.55 + 0.75 * strength);
+
+          // Record mode transitions for Alternating-Gradient stability
+          if (ion.lastFieldModeSeen && ion.lastFieldModeSeen !== node.fieldMode) {
+            ion.stability = Math.min(100, ion.stability + 14 * dt);
+          }
+          ion.lastFieldModeSeen = node.fieldMode;
+
+          // Centerline attraction toward tube centerline inside the quadrupole's magnetic trap
+          const centerPull = -signedOffset * 4.2 * focusGain;
+          ion.vx += sample.nx * centerPull * dt;
+          ion.vy += sample.ny * centerPull * dt;
+
+          // Axis-specific 4-pole compression (Horizontal vs Vertical focus)
+          if (node.fieldMode === 'HORIZONTAL') {
+            // Compresses X-error & dampens horizontal transverse velocity
+            const errX = sample.x - ion.x;
+            ion.vx += errX * 5.6 * focusGain * dt;
+            ion.vx *= 1 - 1.4 * strength * dt;
+            // Slight perpendicular defocus on Y unless alternated (authentic quadrupole saddle!)
+            if (Math.abs(sample.tx) > 0.75 && ion.focusedBoostTimer <= 0) {
+              ion.vy += Math.sin(ion.age * 4.2 + ion.oscPhase) * 18 * strength * dt;
+            }
+          } else {
+            // VERTICAL: Compresses Y-error & dampens vertical transverse velocity
+            const errY = sample.y - ion.y;
+            ion.vy += errY * 5.6 * focusGain * dt;
+            ion.vy *= 1 - 1.4 * strength * dt;
+            // Slight perpendicular defocus on X along vertical tubes unless alternated
+            if (Math.abs(sample.ty) > 0.75 && ion.focusedBoostTimer <= 0) {
+              ion.vx += Math.sin(ion.age * 4.2 + ion.oscPhase) * 18 * strength * dt;
+            }
+          }
+
+          // Smooth boost forward along tube when focused
+          ion.vx += sample.tx * 22 * strength * dt;
+          ion.vy += sample.ty * 22 * strength * dt;
+          ion.stability = Math.min(100, ion.stability + 12 * strength * dt);
+        }
+      }
+
+      // Integrate position
+      ion.x += ion.vx * dt;
+      ion.y += ion.vy * dt;
+
+      // Record trail
+      ion.trail.push({ x: ion.x, y: ion.y });
+      if (ion.trail.length > 14) ion.trail.shift();
+
+      // Check Cuckoo Weight <-> Ion collision
+      let shattered = false;
+      for (const w of this.weights) {
+        if (!w.active) continue;
+        if (
+          Math.abs(ion.x - w.x) < w.width * 0.5 + ion.radius &&
+          Math.abs(ion.y - w.y) < w.height * 0.5 + ion.radius
+        ) {
+          shattered = true;
+          this.shatterIon(ion, i, 'Intercepted by cuckoo weight!');
+          break;
+        }
+      }
+      if (shattered) continue;
+
+      // Check Winding Tube Wall Collision
+      const postNearest = this.closestTubeSample(ion.x, ion.y);
+      const maxCenterOffset = tubeR - ion.radius - 2;
+      if (Math.abs(postNearest.signedOffset) >= maxCenterOffset) {
+        const sign = Math.sign(postNearest.signedOffset) || 1;
+        // Clamp back inside glass wall
+        ion.x = postNearest.sample.x + postNearest.sample.nx * sign * maxCenterOffset;
+        ion.y = postNearest.sample.y + postNearest.sample.ny * sign * maxCenterOffset;
+
+        // Reflect normal velocity
+        const vn = ion.vx * postNearest.sample.nx + ion.vy * postNearest.sample.ny;
+        if (vn * sign > 0) {
+          ion.vx -= 1.45 * vn * postNearest.sample.nx;
+          ion.vy -= 1.45 * vn * postNearest.sample.ny;
+        }
+
+        if (ion.wallCooldown <= 0) {
+          ion.wallCooldown = 0.25;
+          ion.stability -= this.levelId === 1 ? 34 : 42;
+          this.spawnBurst(ion.x, ion.y, ion.color, 7, 70);
+          if (ion.stability <= 0) {
+            this.shatterIon(ion, i, 'Ion shattered against the glass tube!');
+            continue;
+          } else {
+            this.addCallout(ion.x, ion.y - 16, 'WALL GRAZE', '#FBBF24');
+          }
+        }
+      }
+
+      // Check Target Collector Bell arrival
+      if (targetSample && Math.hypot(ion.x - targetSample.x, ion.y - targetSample.y) <= tubeR + 8) {
+        this.ions.splice(i, 1);
+        this.ionsGuided++;
+        this.combo++;
+        const pts = 120 + (this.combo - 1) * 25 + Math.round(ion.stability * 0.5);
+        this.score += pts;
+        this.saveBestScore();
+        this.rechargeBatteries(6);
+        audioEngine.playIonGuided(this.combo);
+        this.spawnBurst(targetSample.x, targetSample.y, '#FDE68A', 18, 130);
+        this.addCallout(targetSample.x - 16, targetSample.y - 34, `+${pts}`, '#34D399');
+        this.statusBanner = `Ion resonated at target bell (${this.ionsGuided}/${this.config.ionTargetCount})!`;
+        this.emitHud(true);
+      }
+    }
+  }
+
+  private shatterIon(ion: Ion, index: number, message: string): void {
+    this.ions.splice(index, 1);
+    this.ionsLost++;
+    this.combo = 0;
+    this.screenShake = 5;
+    audioEngine.playIonShatter();
+    this.spawnBurst(ion.x, ion.y, '#FB7185', 18, 140);
+    this.addCallout(ion.x, ion.y - 20, 'ION SHATTERED', '#FB7185');
+    this.statusBanner = `${message} (${this.ionsLost}/${this.config.maxLostIons} losses)`;
+    this.emitHud(true);
+  }
+
+  private spawnBurst(x: number, y: number, color: string, count: number, speed: number): void {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+      const spd = speed * (0.45 + Math.random() * 0.65);
+      const life = 0.25 + Math.random() * 0.35;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life,
+        maxLife: life,
+        size: 2 + Math.random() * 3,
+        color,
+      });
+    }
+  }
+
+  private addCallout(x: number, y: number, text: string, color: string): void {
+    this.callouts.push({
+      x: Math.max(70, Math.min(CANVAS_W - 70, x)),
+      y: Math.max(36, Math.min(CANVAS_H - 36, y)),
+      vy: -28,
+      text,
+      color,
+      life: 1.05,
+      maxLife: 1.05,
+    });
+  }
+
+  private updateParticlesAndCallouts(dt: number): void {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+    }
+
+    for (let i = this.callouts.length - 1; i >= 0; i--) {
+      const c = this.callouts[i];
+      c.life -= dt;
+      if (c.life <= 0) {
+        this.callouts.splice(i, 1);
+        continue;
+      }
+      c.y += c.vy * dt;
+    }
+  }
+
+  private saveBestScore(): void {
+    if (this.score > this.bestScore) {
+      this.bestScore = this.score;
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(BEST_SCORE_KEY, String(this.bestScore));
+      }
+    }
+  }
+
+  public getHudSnapshot(): HudSnapshot {
+    const activeNode = this.nodes[this.selectedNodeIndex] || this.nodes[0];
+    return {
+      phase: this.phase,
+      levelId: this.levelId,
+      levelName: this.config.name,
+      levelSubtitle: this.config.subtitle,
+      score: this.score,
+      bestScore: this.bestScore,
+      ionsGuided: this.ionsGuided,
+      ionTarget: this.config.ionTargetCount,
+      ionsLost: this.ionsLost,
+      maxLostIons: this.config.maxLostIons,
+      activeIonsCount: this.ions.length,
+      battery1: Math.round(this.battery1),
+      battery2: Math.round(this.battery2),
+      isDashing: this.isDashing,
+      dashBlockedMessage: this.dashBlockedMessage,
+      selectedNodeIndex: this.selectedNodeIndex,
+      nodesCount: this.nodes.length,
+      activeFieldMode: activeNode ? activeNode.fieldMode : 'HORIZONTAL',
+      loseReason: this.loseReason,
+      statusBanner: this.statusBanner,
+      switches: this.switches.map((s) => ({
+        id: s.id,
+        label: s.label,
+        shortDesc: s.shortDesc,
+        kind: s.kind,
+        active: s.active,
+        cooldown: s.cooldown,
+        maxCooldown: s.maxCooldown,
+      })),
+      muted: audioEngine.isMuted(),
+      combo: this.combo,
+    };
+  }
+
+  private emitHud(force: boolean): void {
+    if (this.onHudChange && force) {
+      this.onHudChange(this.getHudSnapshot());
+    } else if (this.onHudChange) {
+      this.onHudChange(this.getHudSnapshot());
+    }
+  }
 }
