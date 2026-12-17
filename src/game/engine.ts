@@ -229,4 +229,65 @@ export class GameEngine {
     audioEngine.setMuted(!audioEngine.isMuted());
     this.emitHud(true);
   }
+
+  public selectNode(index: number): void {
+    if (index >= 0 && index < this.nodes.length && index !== this.selectedNodeIndex) {
+      this.selectedNodeIndex = index;
+      const node = this.nodes[index];
+      node.fieldPulse = 0.7;
+      audioEngine.playNodeSelect();
+      this.addCallout(node.x, node.y - 34, `${node.label} Active`, '#FDE68A');
+      this.emitHud(true);
+    }
+  }
+
+  public cycleNode(): void {
+    const next = (this.selectedNodeIndex + 1) % this.nodes.length;
+    this.selectNode(next);
+  }
+
+  public alternateField(nodeIndex?: number): void {
+    if (this.phase !== 'PLAYING') return;
+    audioEngine.unlock();
+    const targetIdx = nodeIndex ?? this.selectedNodeIndex;
+    const node = this.nodes[targetIdx];
+    if (!node) return;
+
+    node.fieldMode = node.fieldMode === 'HORIZONTAL' ? 'VERTICAL' : 'HORIZONTAL';
+    node.fieldPulse = 1;
+    audioEngine.playFieldToggle(node.fieldMode);
+
+    const modeLabel = node.fieldMode === 'HORIZONTAL' ? 'H-FOCUS' : 'V-FOCUS';
+    const modeColor = node.fieldMode === 'HORIZONTAL' ? '#38BDF8' : '#34D399';
+    this.addCallout(node.x, node.y - 36, modeLabel, modeColor);
+
+    // Alternating-Gradient Resonance Bonus: stabilizing ions currently inside this node's field!
+    let stabilizedCount = 0;
+    for (const ion of this.ions) {
+      const dist = Math.hypot(ion.x - node.x, ion.y - node.y);
+      if (dist <= node.fieldRadius) {
+        if (ion.lastFieldModeSeen && ion.lastFieldModeSeen !== node.fieldMode) {
+          ion.stability = Math.min(100, ion.stability + 26);
+          ion.focusedBoostTimer = 0.85;
+          // Dampen perpendicular jitter sharply
+          ion.oscAmp = Math.max(10, ion.oscAmp * 0.82);
+          stabilizedCount++;
+        }
+        ion.lastFieldModeSeen = node.fieldMode;
+      }
+    }
+
+    if (stabilizedCount > 0) {
+      const bonus = stabilizedCount * 25;
+      this.score += bonus;
+      this.saveBestScore();
+      this.addCallout(node.x, node.y - 54, `Harmonic Lock +${bonus}`, '#FBBF24');
+      this.statusBanner = `Alternating focus locked ${stabilizedCount} ion${stabilizedCount > 1 ? 's' : ''} onto center beam!`;
+    } else {
+      this.statusBanner = `${node.label} switched to ${node.fieldMode === 'HORIZONTAL' ? 'Horizontal' : 'Vertical'} Focusing.`;
+    }
+
+    this.spawnBurst(node.x, node.y, modeColor, 10, 85);
+    this.emitHud(true);
+  }
 }
