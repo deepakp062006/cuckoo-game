@@ -288,3 +288,150 @@ function drawAntiqueCuckooClock(
 
   ctx.restore();
 }
+
+function drawWindingTube(ctx: CanvasRenderingContext2D, engine: GameEngine): void {
+  const samples = engine.tubeSamples;
+  if (samples.length < 2) return;
+  const tubeR = engine.config.tubeRadius;
+  const damperActive = engine.switches.some((s) => s.kind === 'DAMPER' && s.active);
+
+  const traceTube = () => {
+    ctx.beginPath();
+    ctx.moveTo(samples[0].x, samples[0].y);
+    for (let i = 1; i < samples.length; i++) {
+      ctx.lineTo(samples[i].x, samples[i].y);
+    }
+  };
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Brass wall-mount shadow & casing rim
+  traceTube();
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.48)';
+  ctx.lineWidth = tubeR * 2 + 16;
+  ctx.stroke();
+
+  traceTube();
+  ctx.strokeStyle = '#6E4B23';
+  ctx.lineWidth = tubeR * 2 + 10;
+  ctx.stroke();
+
+  // Interior dark vacuum glass conduit
+  traceTube();
+  ctx.strokeStyle = damperActive ? '#0F2532' : '#121820';
+  ctx.lineWidth = tubeR * 2;
+  ctx.stroke();
+
+  // Subtle plasma aura inside tube
+  traceTube();
+  ctx.strokeStyle = damperActive
+    ? 'rgba(56, 189, 248, 0.16)'
+    : 'rgba(245, 190, 95, 0.08)';
+  ctx.lineWidth = tubeR * 1.25;
+  ctx.stroke();
+
+  // Centerline guide dashed track
+  traceTube();
+  ctx.setLineDash([7, 11]);
+  ctx.lineDashOffset = -engine.time * 28;
+  ctx.strokeStyle = damperActive
+    ? 'rgba(125, 211, 252, 0.34)'
+    : 'rgba(251, 191, 36, 0.22)';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Glossy specular glass reflection highlight along top edge
+  ctx.save();
+  ctx.translate(-3, -6);
+  traceTube();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.13)';
+  ctx.lineWidth = Math.max(4, tubeR * 0.28);
+  ctx.stroke();
+  ctx.restore();
+
+  // Machined Brass Collar Rings & Directional Flow Chevrons along spline
+  const ringStep = Math.floor(samples.length / 8);
+  for (let i = ringStep; i < samples.length - 6; i += ringStep) {
+    const s = samples[i];
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(Math.atan2(s.ty, s.tx));
+
+    // Brass collar flange
+    ctx.fillStyle = '#B88438';
+    ctx.strokeStyle = '#4B2F12';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(-4, -tubeR - 5, 8, (tubeR + 5) * 2);
+    ctx.strokeRect(-4, -tubeR - 5, 8, (tubeR + 5) * 2);
+
+    // Subtle chevron arrow inside tube
+    ctx.beginPath();
+    ctx.moveTo(9, -6);
+    ctx.lineTo(16, 0);
+    ctx.lineTo(9, 6);
+    ctx.strokeStyle = 'rgba(253, 230, 138, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Emitter Injector Nozzle at start
+  const start = samples[0];
+  ctx.save();
+  ctx.translate(start.x, start.y);
+  ctx.rotate(Math.atan2(start.ty, start.tx));
+  const injGrad = ctx.createLinearGradient(-22, -tubeR, 14, tubeR);
+  injGrad.addColorStop(0, '#9A6B2F');
+  injGrad.addColorStop(0.5, '#E3B25E');
+  injGrad.addColorStop(1, '#6D4618');
+  ctx.fillStyle = injGrad;
+  ctx.strokeStyle = '#3B230B';
+  ctx.lineWidth = 2;
+  ctx.fillRect(-26, -tubeR - 6, 32, (tubeR + 6) * 2);
+  ctx.strokeRect(-26, -tubeR - 6, 32, (tubeR + 6) * 2);
+
+  // Pulsing emitter core lamp
+  const pulse = 0.55 + 0.45 * Math.sin(engine.time * 4.5);
+  ctx.beginPath();
+  ctx.arc(-10, 0, 8, 0, Math.PI * 2);
+  ctx.fillStyle = `rgba(251, 191, 36, ${pulse})`;
+  ctx.fill();
+  ctx.restore();
+
+  // Target Harmonic Chime Bell Collector at end
+  const end = samples[samples.length - 1];
+  ctx.save();
+  ctx.translate(end.x, end.y);
+  const bellGlow = ctx.createRadialGradient(0, 0, 6, 0, 0, tubeR + 22);
+  bellGlow.addColorStop(0, 'rgba(52, 211, 153, 0.45)');
+  bellGlow.addColorStop(0.6, 'rgba(251, 191, 36, 0.22)');
+  bellGlow.addColorStop(1, 'rgba(251, 191, 36, 0)');
+  ctx.fillStyle = bellGlow;
+  ctx.beginPath();
+  ctx.arc(0, 0, tubeR + 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  const bellGrad = ctx.createRadialGradient(-6, -6, 3, 0, 0, tubeR + 4);
+  bellGrad.addColorStop(0, '#FEF08A');
+  bellGrad.addColorStop(0.55, '#D99B38');
+  bellGrad.addColorStop(1, '#714714');
+  ctx.fillStyle = bellGrad;
+  ctx.strokeStyle = '#34D399';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, tubeR + 2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#1B110B';
+  ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CHIME', 0, 0);
+  ctx.restore();
+
+  ctx.restore();
+}
